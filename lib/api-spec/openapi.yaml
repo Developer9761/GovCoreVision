@@ -3,20 +3,29 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Traffic Violation Detection & E-Challan System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: violations
+    description: Violation management
+  - name: challans
+    description: E-Challan management
+  - name: payments
+    description: Payment operations
+  - name: messages
+    description: Messaging operations
+  - name: dashboard
+    description: Dashboard summaries
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +33,271 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /violations:
+    get:
+      operationId: listViolations
+      tags: [violations]
+      summary: List all violations
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, resolved, all]
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [no_helmet, triple_riding, red_light, all]
+      responses:
+        "200":
+          description: List of violations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Violation"
+    post:
+      operationId: createViolation
+      tags: [violations]
+      summary: Create a new violation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateViolationBody"
+      responses:
+        "201":
+          description: Violation created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Violation"
+
+  /violations/{id}:
+    get:
+      operationId: getViolation
+      tags: [violations]
+      summary: Get violation by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Violation details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Violation"
+
+  /challans:
+    get:
+      operationId: listChallans
+      tags: [challans]
+      summary: List all challans
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [unpaid, paid, all]
+      responses:
+        "200":
+          description: List of challans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Challan"
+    post:
+      operationId: createChallan
+      tags: [challans]
+      summary: Generate an e-challan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChallanBody"
+      responses:
+        "201":
+          description: Challan created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Challan"
+
+  /challans/{id}:
+    get:
+      operationId: getChallan
+      tags: [challans]
+      summary: Get challan by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Challan details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Challan"
+
+  /challans/{id}/pay:
+    post:
+      operationId: payChallan
+      tags: [payments]
+      summary: Process payment for a challan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayChallanBody"
+      responses:
+        "200":
+          description: Payment processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResult"
+
+  /messages:
+    get:
+      operationId: listMessages
+      tags: [messages]
+      summary: List all messages
+      parameters:
+        - name: violationId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Send message to vehicle owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageBody"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /messages/{violationId}:
+    get:
+      operationId: getMessageThread
+      tags: [messages]
+      summary: Get message thread for a violation
+      parameters:
+        - name: violationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Message thread
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary statistics
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-violations:
+    get:
+      operationId: getRecentViolations
+      tags: [dashboard]
+      summary: Get recent violations
+      responses:
+        "200":
+          description: Recent violations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Violation"
+
+  /dashboard/violation-stats:
+    get:
+      operationId: getViolationStats
+      tags: [dashboard]
+      summary: Get violation statistics by type
+      responses:
+        "200":
+          description: Violation statistics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ViolationStat"
+
+  /process-video:
+    post:
+      operationId: processVideo
+      tags: [violations]
+      summary: Process uploaded video for violations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProcessVideoBody"
+      responses:
+        "200":
+          description: Video processing results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoProcessingResult"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +308,301 @@ components:
       required:
         - status
 
+    Violation:
+      type: object
+      properties:
+        id:
+          type: integer
+        vehicleNumber:
+          type: string
+        vehicleType:
+          type: string
+          enum: [bike, car, truck]
+        violationType:
+          type: string
+          enum: [no_helmet, triple_riding, red_light]
+        location:
+          type: string
+        ownerName:
+          type: string
+        ownerPhone:
+          type: string
+        imageUrl:
+          type: string
+        status:
+          type: string
+          enum: [pending, resolved]
+        fineAmount:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - vehicleNumber
+        - vehicleType
+        - violationType
+        - location
+        - ownerName
+        - ownerPhone
+        - status
+        - fineAmount
+        - createdAt
+
+    CreateViolationBody:
+      type: object
+      properties:
+        vehicleNumber:
+          type: string
+        vehicleType:
+          type: string
+          enum: [bike, car, truck]
+        violationType:
+          type: string
+          enum: [no_helmet, triple_riding, red_light]
+        location:
+          type: string
+        ownerName:
+          type: string
+        ownerPhone:
+          type: string
+        imageUrl:
+          type: string
+        fineAmount:
+          type: number
+      required:
+        - vehicleNumber
+        - vehicleType
+        - violationType
+        - location
+        - ownerName
+        - ownerPhone
+        - fineAmount
+
+    Challan:
+      type: object
+      properties:
+        id:
+          type: integer
+        violationId:
+          type: integer
+        challanNumber:
+          type: string
+        vehicleNumber:
+          type: string
+        ownerName:
+          type: string
+        ownerPhone:
+          type: string
+        violationType:
+          type: string
+        fineAmount:
+          type: number
+        status:
+          type: string
+          enum: [unpaid, paid]
+        qrCodeData:
+          type: string
+        dueDate:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - violationId
+        - challanNumber
+        - vehicleNumber
+        - ownerName
+        - ownerPhone
+        - violationType
+        - fineAmount
+        - status
+        - qrCodeData
+        - dueDate
+        - createdAt
+
+    CreateChallanBody:
+      type: object
+      properties:
+        violationId:
+          type: integer
+      required:
+        - violationId
+
+    PayChallanBody:
+      type: object
+      properties:
+        paymentMethod:
+          type: string
+          enum: [upi, card, netbanking]
+        transactionId:
+          type: string
+      required:
+        - paymentMethod
+
+    PaymentResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        challanId:
+          type: integer
+        transactionId:
+          type: string
+        paidAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+      required:
+        - success
+        - challanId
+        - transactionId
+        - paidAt
+        - message
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+        violationId:
+          type: integer
+        senderType:
+          type: string
+          enum: [officer, system]
+        recipientPhone:
+          type: string
+        content:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [sent, delivered, failed]
+      required:
+        - id
+        - violationId
+        - senderType
+        - recipientPhone
+        - content
+        - sentAt
+        - status
+
+    SendMessageBody:
+      type: object
+      properties:
+        violationId:
+          type: integer
+        recipientPhone:
+          type: string
+        content:
+          type: string
+      required:
+        - violationId
+        - recipientPhone
+        - content
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalViolations:
+          type: integer
+        pendingViolations:
+          type: integer
+        resolvedViolations:
+          type: integer
+        totalChallans:
+          type: integer
+        unpaidChallans:
+          type: integer
+        paidChallans:
+          type: integer
+        totalFineAmount:
+          type: number
+        collectedAmount:
+          type: number
+        pendingAmount:
+          type: number
+      required:
+        - totalViolations
+        - pendingViolations
+        - resolvedViolations
+        - totalChallans
+        - unpaidChallans
+        - paidChallans
+        - totalFineAmount
+        - collectedAmount
+        - pendingAmount
+
+    ViolationStat:
+      type: object
+      properties:
+        type:
+          type: string
+        count:
+          type: integer
+        percentage:
+          type: number
+      required:
+        - type
+        - count
+        - percentage
+
+    ProcessVideoBody:
+      type: object
+      properties:
+        videoFileName:
+          type: string
+      required:
+        - videoFileName
+
+    VideoProcessingResult:
+      type: object
+      properties:
+        totalFramesProcessed:
+          type: integer
+        vehiclesDetected:
+          type: integer
+        violationsFound:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedViolation"
+      required:
+        - totalFramesProcessed
+        - vehiclesDetected
+        - violationsFound
+
+    DetectedViolation:
+      type: object
+      properties:
+        frameNumber:
+          type: integer
+        vehicleType:
+          type: string
+        violationType:
+          type: string
+        confidence:
+          type: number
+        boundingBox:
+          type: object
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+            width:
+              type: number
+            height:
+              type: number
+      required:
+        - frameNumber
+        - vehicleType
+        - violationType
+        - confidence
