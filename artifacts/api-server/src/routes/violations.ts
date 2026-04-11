@@ -2,13 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { violationsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
-import {
-  ListViolationsQueryParams,
-  ListViolationsResponse,
-  CreateViolationBody,
-  GetViolationParams,
-  GetViolationResponse,
-} from "@workspace/api-zod";
+import { ListViolationsQueryParams, CreateViolationBody } from "@workspace/api-zod";
 
 const router = Router();
 
@@ -18,11 +12,11 @@ router.get("/violations", async (req, res): Promise<void> => {
 
   let violations = await db.select().from(violationsTable).orderBy(desc(violationsTable.createdAt));
 
-  if (params.status && params.status !== "all") {
-    violations = violations.filter((v) => v.status === params.status);
+  if (params.jobId) {
+    violations = violations.filter((v) => v.jobId === params.jobId);
   }
-  if (params.type && params.type !== "all") {
-    violations = violations.filter((v) => v.violationType === params.type);
+  if (params.status) {
+    violations = violations.filter((v) => v.status === params.status);
   }
 
   res.json(violations);
@@ -34,24 +28,19 @@ router.post("/violations", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-
-  const [violation] = await db.insert(violationsTable).values(parsed.data).returning();
+  const [violation] = await db.insert(violationsTable).values({
+    ...parsed.data,
+    status: "pending",
+    challanIssued: 0,
+  }).returning();
   res.status(201).json(violation);
 });
 
 router.get("/violations/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
-  if (isNaN(id)) {
-    res.status(400).json({ error: "Invalid ID" });
-    return;
-  }
-
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
   const [violation] = await db.select().from(violationsTable).where(eq(violationsTable.id, id));
-  if (!violation) {
-    res.status(404).json({ error: "Violation not found" });
-    return;
-  }
-
+  if (!violation) { res.status(404).json({ error: "Violation not found" }); return; }
   res.json(violation);
 });
 

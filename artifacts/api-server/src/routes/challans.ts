@@ -5,19 +5,19 @@ import { eq, desc } from "drizzle-orm";
 import {
   ListChallansQueryParams,
   CreateChallanBody,
-  GetChallanParams,
-  PayChallanParams,
   PayChallanBody,
 } from "@workspace/api-zod";
 import crypto from "crypto";
 
 const router = Router();
 
-function generateChallanNumber(): string {
-  const prefix = "ECH";
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = crypto.randomBytes(3).toString("hex").toUpperCase();
-  return `${prefix}-${timestamp}-${random}`;
+let challanCounter = 1000;
+
+async function getNextChallanNumber(): Promise<string> {
+  const existing = await db.select().from(challansTable).orderBy(desc(challansTable.id)).limit(1);
+  const next = existing.length > 0 ? (existing[0].id + 1001) : 1001;
+  const year = new Date().getFullYear();
+  return `TFC/${year}/${String(next).padStart(6, "0")}`;
 }
 
 router.get("/challans", async (req, res): Promise<void> => {
@@ -40,25 +40,16 @@ router.post("/challans", async (req, res): Promise<void> => {
     return;
   }
 
-  const [violation] = await db
-    .select()
-    .from(violationsTable)
-    .where(eq(violationsTable.id, parsed.data.violationId));
-
-  if (!violation) {
-    res.status(404).json({ error: "Violation not found" });
-    return;
-  }
-
-  const challanNumber = generateChallanNumber();
+  const challanNumber = await getNextChallanNumber();
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 30);
 
   const qrCodeData = JSON.stringify({
     challanNumber,
-    amount: violation.fineAmount,
-    vehicleNumber: violation.vehicleNumber,
-    paymentUrl: `pay/${challanNumber}`,
+    amount: parsed.data.fineAmount,
+    vehicleNumber: parsed.data.vehicleNumber,
+    paymentUrl: `pay/challan/${challanNumber}`,
+    timestamp: Date.now(),
   });
 
   const [challan] = await db
@@ -66,79 +57,66 @@ router.post("/challans", async (req, res): Promise<void> => {
     .values({
       violationId: parsed.data.violationId,
       challanNumber,
-      vehicleNumber: violation.vehicleNumber,
-      ownerName: violation.ownerName,
-      ownerPhone: violation.ownerPhone,
-      violationType: violation.violationType,
-      fineAmount: violation.fineAmount,
+      vehicleNumber: parsed.data.vehicleNumber,
+      ownerName: parsed.data.ownerName || "",
+      ownerPhone: parsed.data.ownerPhone || "",
+      violationType: parsed.data.violationType,
+      fineAmount: parsed.data.fineAmount,
+      location: parsed.data.location || "Traffic Enforcement Zone",
+      officer: parsed.data.officer || "AI Detection System",
       qrCodeData,
       dueDate,
     })
     .returning();
+
+  await db
+    .update(violationsTable)
+    .set({ challanIssued: 1 })
+    .where(eq(violationsTable.id, parsed.data.violationId));
 
   res.status(201).json(challan);
 });
 
 router.get("/challans/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
-  if (isNaN(id)) {
-    res.status(400).json({ error: "Invalid ID" });
-    return;
-  }
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
   const [challan] = await db.select().from(challansTable).where(eq(challansTable.id, id));
-  if (!challan) {
-    res.status(404).json({ error: "Challan not found" });
-    return;
-  }
+  if (!challan) { res.status(404).json({ error: "Challan not found" }); return; }
 
   res.json(challan);
 });
 
 router.post("/challans/:id/pay", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
-  if (isNaN(id)) {
-    res.status(400).json({ error: "Invalid ID" });
-    return;
-  }
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
   const parsed = PayChallanBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
   const [challan] = await db.select().from(challansTable).where(eq(challansTable.id, id));
-  if (!challan) {
-    res.status(404).json({ error: "Challan not found" });
-    return;
-  }
+  if (!challan) { res.status(404).json({ error: "Challan not found" }); return; }
+  if (challan.status === "paid") { res.status(400).json({ error: "Already paid" }); return; }
 
-  if (challan.status === "paid") {
-    res.status(400).json({ error: "Challan already paid" });
-    return;
-  }
-
-  const transactionId = parsed.data.transactionId || `TXN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+  const transactionId = parsed.data.transactionId || `PAY-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
   const paidAt = new Date();
 
-  await db
-    .update(challansTable)
-    .set({ status: "paid", paidAt })
-    .where(eq(challansTable.id, id));
+  await db.update(challansTable).set({ status: "paid", paidAt }).where(eq(challansTable.id, id));
+  await db.update(violationsTable).set({ status: "resolved" }).where(eq(violationsTable.id, challan.violationId));
 
-  await db
-    .update(violationsTable)
-    .set({ status: "resolved" })
-    .where(eq(violationsTable.id, challan.violationId));
+  res.json({ success: true, challanId: id, transactionId, paidAt: paidAt.toISOString(), message: "Payment successful" });
+});
 
-  res.json({
-    success: true,
-    challanId: id,
-    transactionId,
-    paidAt: paidAt.toISOString(),
-    message: "Payment processed successfully",
-  });
+router.post("/challans/:id/sms", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
+
+  const [challan] = await db.select().from(challansTable).where(eq(challansTable.id, id));
+  if (!challan) { res.status(404).json({ error: "Challan not found" }); return; }
+
+  await db.update(challansTable).set({ smsSent: 1 }).where(eq(challansTable.id, id));
+
+  res.json({ success: true, challanId: id, message: `SMS sent to ${challan.ownerPhone || "vehicle owner"} for challan ${challan.challanNumber}` });
 });
 
 export default router;
