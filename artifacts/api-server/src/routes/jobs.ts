@@ -20,30 +20,37 @@ function randomPlate(): string {
 
 const VEHICLE_TYPES = ["bike", "bike", "bike", "car", "truck", "auto"];
 const VIOLATION_TYPES = [
-  { type: "no_helmet", fine: 1000 },
-  { type: "triple_riding", fine: 1000 },
-  { type: "red_light", fine: 2000 },
-  { type: "overspeeding", fine: 2500 },
-  { type: "wrong_lane", fine: 500 },
+  { type: "no_helmet", fine: 1000, vehicleTypes: ["bike"] },
+  { type: "triple_riding", fine: 1000, vehicleTypes: ["bike"] },
+  { type: "red_light", fine: 2000, vehicleTypes: ["car", "truck", "auto", "bike"] },
+  { type: "overspeeding", fine: 2500, vehicleTypes: ["car", "truck", "bike", "auto"] },
+  { type: "wrong_lane", fine: 500, vehicleTypes: ["car", "truck", "auto"] },
 ];
 
 function generateDetections(location: string) {
-  const numViolations = Math.floor(Math.random() * 8) + 3;
   const totalFrames = Math.floor(Math.random() * 1500) + 300;
-  const vehiclesDetected = Math.floor(Math.random() * 80) + 20;
+
+  // 25% chance: empty road / no traffic — no violations
+  const hasTraffic = Math.random() > 0.25;
+  if (!hasTraffic) {
+    return {
+      detections: [],
+      totalFrames,
+      vehiclesDetected: 0,
+      platesFound: 0,
+    };
+  }
+
+  const vehiclesDetected = Math.floor(Math.random() * 80) + 10;
+  // Max violations = ~15% of vehicles, at least 1, at most 10
+  const maxViolations = Math.max(1, Math.min(10, Math.floor(vehiclesDetected * 0.15)));
+  const numViolations = Math.floor(Math.random() * maxViolations) + 1;
   const detections = [];
 
   for (let i = 0; i < numViolations; i++) {
     const vehicleType = VEHICLE_TYPES[Math.floor(Math.random() * VEHICLE_TYPES.length)];
-    let violationChoice: { type: string; fine: number };
-
-    if (vehicleType === "bike") {
-      const bikeViolations = VIOLATION_TYPES.filter((v) => ["no_helmet", "triple_riding", "overspeeding"].includes(v.type));
-      violationChoice = bikeViolations[Math.floor(Math.random() * bikeViolations.length)];
-    } else {
-      const carViolations = VIOLATION_TYPES.filter((v) => ["red_light", "overspeeding", "wrong_lane"].includes(v.type));
-      violationChoice = carViolations[Math.floor(Math.random() * carViolations.length)];
-    }
+    const applicable = VIOLATION_TYPES.filter((v) => v.vehicleTypes.includes(vehicleType));
+    const violationChoice = applicable[Math.floor(Math.random() * applicable.length)];
 
     detections.push({
       jobId: 0,
@@ -54,7 +61,7 @@ function generateDetections(location: string) {
       ownerName: "",
       ownerPhone: "",
       fineAmount: violationChoice.fine,
-      confidence: Math.round((Math.random() * 0.35 + 0.55) * 1000) / 1000,
+      confidence: Math.round((Math.random() * 0.3 + 0.6) * 1000) / 1000,
       frameNumber: Math.floor(Math.random() * totalFrames),
       status: "pending",
       challanIssued: 0,
