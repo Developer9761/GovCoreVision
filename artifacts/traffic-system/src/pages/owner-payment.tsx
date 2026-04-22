@@ -73,7 +73,7 @@ export default function OwnerPayment() {
         <div className="flex gap-3 mt-1.5">
           <input
             type="text"
-            placeholder="e.g. TFC/2026/001001 or MH12AB1234"
+            placeholder="e.g. TFC/2026/001001 or JH03Y9761"
             value={challanNo}
             onChange={(e) => setChallanNo(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
